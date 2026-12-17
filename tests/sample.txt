@@ -1,0 +1,14 @@
+
+Artificial Intelligence is changing the way businesses operate.
+
+Data engineering focuses on collecting, processing, and storing data
+so that it can be used for analysis and decision-making.
+
+Machine learning allows computers to learn patterns from data
+and make predictions based on previous examples.
+
+Retrieval Augmented Generation, also known as RAG,
+combines document retrieval with large language models.
+
+A RAG system retrieves relevant information from documents
+and uses that information to generate accurate responses.

@@ -1,0 +1,11 @@
+
+fastapi
+uvicorn[standard]
+python-multipart
+pydantic-settings
+pymupdf
+sentence-transformers
+weaviate-client
+redis
+sqlalchemy
+google-genai
