@@ -1,4 +1,6 @@
 
+Palm Mind is a document-based Retrieval Augmented Generation system.
+
 Artificial Intelligence is changing the way businesses operate.
 
 Data engineering focuses on collecting, processing, and storing data
