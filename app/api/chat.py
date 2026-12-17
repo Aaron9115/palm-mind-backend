@@ -15,6 +15,7 @@ from app.services.memory_service import (
 from app.services.llm_service import extract_booking_details
 from app.services.booking_service import (
     get_missing_booking_fields,
+    get_existing_booking,
     create_booking
 )
 
@@ -29,66 +30,79 @@ def chat(
 ):
 
     try:
-        # Get previous conversation from Redis
-        chat_history = get_chat_history(request.session_id)
-
-        conversation = ""
-
-        for message in chat_history:
-            conversation += (
-                f"{message['role']}: {message['content']}\n"
-            )
-
-        conversation += f"user: {request.message}"
-
-        # Check whether the user wants to book an interview
-        booking_extraction = extract_booking_details(
-            conversation
+        # Check whether this session already has a booking
+        existing_booking = get_existing_booking(
+            db,
+            request.session_id
         )
 
-        if booking_extraction.booking_requested:
-
-            # Check which booking details are missing
-            missing_fields = get_missing_booking_fields(
-                booking_extraction
+        if existing_booking:
+            answer = (
+                "Your interview booking has already been confirmed.\n\n"
+                f"Name: {existing_booking.name}\n"
+                f"Email: {existing_booking.email}\n"
+                f"Date: {existing_booking.booking_date}\n"
+                f"Time: {existing_booking.booking_time}\n"
+                f"Booking ID: {existing_booking.id}"
             )
-
-            if missing_fields:
-                missing_text = ", ".join(missing_fields)
-
-                answer = (
-                    "I'd be happy to help you schedule an interview. "
-                    f"Could you please provide your {missing_text}?"
-                )
-
-            else:
-                # Create a complete booking
-                booking_details = BookingDetails(
-                    name=booking_extraction.name,
-                    email=booking_extraction.email,
-                    booking_date=booking_extraction.booking_date,
-                    booking_time=booking_extraction.booking_time
-                )
-
-                booking = create_booking(
-                    db,
-                    booking_details
-                )
-
-                answer = (
-                    "Your interview booking has been confirmed!\n\n"
-                    f"Name: {booking.name}\n"
-                    f"Email: {booking.email}\n"
-                    f"Date: {booking.booking_date}\n"
-                    f"Time: {booking.booking_time}\n"
-                    f"Booking ID: {booking.id}"
-                )
 
         else:
-            # Handle normal questions using RAG
-            answer = get_rag_response(
-                request.message
+            # Get previous conversation from Redis
+            chat_history = get_chat_history(request.session_id)
+
+            conversation = ""
+
+            for message in chat_history:
+                conversation += (
+                    f"{message['role']}: {message['content']}\n"
+                )
+
+            conversation += f"user: {request.message}"
+
+            # Check whether the user wants to book an interview
+            booking_extraction = extract_booking_details(
+                conversation
             )
+
+            if booking_extraction.booking_requested:
+
+                missing_fields = get_missing_booking_fields(
+                    booking_extraction
+                )
+
+                if missing_fields:
+                    missing_text = ", ".join(missing_fields)
+
+                    answer = (
+                        "I'd be happy to help you schedule an interview. "
+                        f"Could you please provide your {missing_text}?"
+                    )
+
+                else:
+                    booking_details = BookingDetails(
+                        name=booking_extraction.name,
+                        email=booking_extraction.email,
+                        booking_date=booking_extraction.booking_date,
+                        booking_time=booking_extraction.booking_time
+                    )
+
+                    booking = create_booking(
+                        db,
+                        request.session_id,
+                        booking_details
+                    )
+
+                    answer = (
+                        "Your interview booking has been confirmed!\n\n"
+                        f"Name: {booking.name}\n"
+                        f"Email: {booking.email}\n"
+                        f"Date: {booking.booking_date}\n"
+                        f"Time: {booking.booking_time}\n"
+                        f"Booking ID: {booking.id}"
+                    )
+
+            else:
+                answer = get_rag_response(request.message)
 
         # Save the conversation in Redis
         save_message(
