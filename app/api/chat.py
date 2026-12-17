@@ -1,49 +1,96 @@
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Depends
+from sqlalchemy.orm import Session
 
 from app.schemas.chat import ChatRequest, ChatResponse
+from app.schemas.booking import BookingDetails
+
+from app.database.connection import get_db
+
 from app.services.rag_service import get_rag_response
 from app.services.memory_service import (
     save_message,
     get_chat_history
 )
-
-
-router = APIRouter(
-    prefix="/chat",
-    tags=["Chat"]
+from app.services.llm_service import extract_booking_details
+from app.services.booking_service import (
+    get_missing_booking_fields,
+    create_booking
 )
 
 
+router = APIRouter(prefix="/chat", tags=["Chat"])
+
+
 @router.post("/", response_model=ChatResponse)
-def chat(request: ChatRequest):
+def chat(
+    request: ChatRequest,
+    db: Session = Depends(get_db)
+):
 
     try:
-        # Retrieve previous conversation messages
+        # Get previous conversation from Redis
         chat_history = get_chat_history(request.session_id)
 
-        # Add previous conversation to the question
-        conversation_context = ""
+        conversation = ""
 
         for message in chat_history:
-            conversation_context += (
+            conversation += (
                 f"{message['role']}: {message['content']}\n"
             )
 
-        # Include previous messages when generating the answer
-        question = request.message
+        conversation += f"user: {request.message}"
 
-        if conversation_context:
-            question = (
-                f"Previous conversation:\n"
-                f"{conversation_context}\n"
-                f"Current question:\n{request.message}"
+        # Check whether the user wants to book an interview
+        booking_extraction = extract_booking_details(
+            conversation
+        )
+
+        if booking_extraction.booking_requested:
+
+            # Check which booking details are missing
+            missing_fields = get_missing_booking_fields(
+                booking_extraction
             )
 
-        # Generate an answer using the RAG service
-        answer = get_rag_response(question)
+            if missing_fields:
+                missing_text = ", ".join(missing_fields)
 
-        # Save the user's message and assistant's response
+                answer = (
+                    "I'd be happy to help you schedule an interview. "
+                    f"Could you please provide your {missing_text}?"
+                )
+
+            else:
+                # Create a complete booking
+                booking_details = BookingDetails(
+                    name=booking_extraction.name,
+                    email=booking_extraction.email,
+                    booking_date=booking_extraction.booking_date,
+                    booking_time=booking_extraction.booking_time
+                )
+
+                booking = create_booking(
+                    db,
+                    booking_details
+                )
+
+                answer = (
+                    "Your interview booking has been confirmed!\n\n"
+                    f"Name: {booking.name}\n"
+                    f"Email: {booking.email}\n"
+                    f"Date: {booking.booking_date}\n"
+                    f"Time: {booking.booking_time}\n"
+                    f"Booking ID: {booking.id}"
+                )
+
+        else:
+            # Handle normal questions using RAG
+            answer = get_rag_response(
+                request.message
+            )
+
+        # Save the conversation in Redis
         save_message(
             request.session_id,
             "user",
@@ -62,6 +109,7 @@ def chat(request: ChatRequest):
         )
 
     except Exception as error:
+        db.rollback()
         print("Chat error:", str(error))
 
         raise HTTPException(

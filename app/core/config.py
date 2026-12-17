@@ -15,7 +15,11 @@ class Settings(BaseSettings):
 
     REDIS_URL: str = ""
 
-    LLM_PROVIDER: str = "gemini"
+    LLM_PROVIDER: str = "groq"
+
+    GROQ_API_KEY: str = ""
+    GROQ_MODEL: str = "llama-3.3-70b-versatile"
+
     GEMINI_API_KEY: str = ""
 
     model_config = SettingsConfigDict(

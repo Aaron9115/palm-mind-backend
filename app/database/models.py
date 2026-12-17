@@ -30,6 +30,7 @@ class Booking(Base):
     __tablename__ = "bookings"
 
     id = Column(Integer, primary_key=True, index=True)
+    session_id = Column(String(255), nullable=False, unique=True)
     name = Column(String(255), nullable=False)
     email = Column(String(255), nullable=False)
     booking_date = Column(String(50), nullable=False)
