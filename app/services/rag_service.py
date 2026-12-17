@@ -27,7 +27,7 @@ def get_rag_response(question: str) -> str:
         for chunk in matching_chunks
     )
 
-    # Generate an answer using Gemini
+    # Generate an answer using LLM
     answer = generate_answer(
         question=question,
         context=context
